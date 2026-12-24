@@ -22,7 +22,7 @@
 
   /* ---------- search ---------- */
   .search { position:relative; display:flex; align-items:center; gap:8px; max-width:620px; margin:0 0 14px; }
-  .search > svg { position:absolute; left:12px; width:17px; height:17px; color:var(--muted); pointer-events:none; }
+  .search > svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); width:17px; height:17px; color:var(--muted); pointer-events:none; }
   .search input { flex:1; font:inherit; font-size:15px; padding:11px 74px 11px 38px; border-radius:12px;
     border:1px solid var(--line); background:var(--card); color:var(--fg); outline:none; -webkit-appearance:none; appearance:none; }
   .search input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(194,65,12,.18); }

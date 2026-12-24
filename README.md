@@ -142,6 +142,12 @@ in-memory index is rebuilt on every cold start:
 | `FREENEWS_API_KEYS` | anything | the hosted URL is public, so set a key if you do not want strangers using it |
 | `FREENEWS_RATE_LIMIT` | `60` | requests per minute per key |
 
+The web UI (`/`) ships a search box that filters the loaded feed instantly and only then
+queries `/v1/search`, and it caches the last feeds in `localStorage`, so a revisit paints before
+the network answers. Responses also carry `Cache-Control: public, s-maxage=45,
+stale-while-revalidate=300, stale-if-error=900`, so Vercel's CDN answers with a HIT instead of
+waking the function — that hides cold starts and instance recycling from your users.
+
 The first request to a cold instance waits for the initial feed pass (a few seconds, `maxDuration`
 is set to 60s), later requests answer in milliseconds while the instance stays warm. For a
 24/7 instance with no cold starts, use the Docker deploy on Render (`render.yaml`) instead.

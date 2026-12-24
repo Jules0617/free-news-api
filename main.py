@@ -57,8 +57,8 @@ app.router.lifespan_context = _vercel_lifespan
 # s-maxage, which turns a ~150 ms function call (or a 7 s cold start) into a ~20 ms HIT
 # anywhere in the world. stale-while-revalidate keeps serving the previous copy while the
 # function regenerates it, so nobody ever waits for a refresh.
-_SHORT = "public, max-age=0, s-maxage=45, stale-while-revalidate=300"
-_LONG = "public, max-age=0, s-maxage=120, stale-while-revalidate=600"
+_SHORT = "public, max-age=0, s-maxage=45, stale-while-revalidate=300, stale-if-error=900"
+_LONG = "public, max-age=0, s-maxage=120, stale-while-revalidate=600, stale-if-error=900"
 
 
 def edge_cache_policy(path: str) -> str | None:
