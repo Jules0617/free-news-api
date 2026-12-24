@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FreeNews API — world trending news</title>
+<meta name="description" content="Free, self-hosted API for the world's top trending news, clustered across 50+ outlets. Search, trends and NewsAPI-compatible JSON.">
+<meta name="color-scheme" content="light dark">
+<link rel="alternate" type="application/rss+xml" title="FreeNews — world trending news" href="v1/feed.xml">
 <style>
   :root { --bg:#f7f7f5; --fg:#18181b; --muted:#71717a; --card:#fff; --line:#e4e4e7; --accent:#c2410c; --chip:#fff7ed; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0b0b0c; --fg:#f4f4f5; --muted:#a1a1aa; --card:#18181b; --line:#27272a; --accent:#fb923c; --chip:#2a1a10; } }
@@ -13,12 +16,43 @@
   h1 { margin:0; font-size:26px; letter-spacing:-.02em; }
   .sub { color:var(--muted); margin:4px 0 16px; font-size:14px; }
   .sub code { background:var(--card); border:1px solid var(--line); padding:1px 6px; border-radius:6px; font-size:12px; }
+  .pill { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); background:var(--card); color:var(--muted); }
+  .pill.hit { color:#15803d; border-color:#bbf7d0; background:#f0fdf4; }
+  @media (prefers-color-scheme: dark) { .pill.hit { color:#4ade80; border-color:#14532d; background:#052e16; } }
+
+  /* ---------- search ---------- */
+  .search { position:relative; display:flex; align-items:center; gap:8px; max-width:620px; margin:0 0 14px; }
+  .search > svg { position:absolute; left:12px; width:17px; height:17px; color:var(--muted); pointer-events:none; }
+  .search input { flex:1; font:inherit; font-size:15px; padding:11px 74px 11px 38px; border-radius:12px;
+    border:1px solid var(--line); background:var(--card); color:var(--fg); outline:none; -webkit-appearance:none; appearance:none; }
+  .search input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(194,65,12,.18); }
+  .search input::-webkit-search-cancel-button { display:none; }
+  .search kbd { position:absolute; right:12px; font:inherit; font-size:11px; color:var(--muted);
+    border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; background:var(--card); }
+  .clear { position:absolute; right:38px; border:0; background:transparent; color:var(--muted); font-size:15px; cursor:pointer; padding:4px; line-height:1; }
+  .clear:hover { color:var(--fg); }
+  .suggest { position:absolute; z-index:5; top:calc(100% + 6px); left:0; right:0; background:var(--card);
+    border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 30px rgba(0,0,0,.14); padding:8px; display:none; }
+  .suggest.on { display:block; }
+  .suggest h4 { margin:4px 6px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; }
+  .suggest button { display:block; width:100%; text-align:left; font:inherit; font-size:14px; padding:7px 9px;
+    border:0; border-radius:8px; background:transparent; color:var(--fg); cursor:pointer; }
+  .suggest button:hover { background:var(--chip); color:var(--accent); }
+
+  /* ---------- tabs ---------- */
   nav { display:flex; gap:6px; flex-wrap:wrap; }
   nav button { font:inherit; font-size:13px; padding:6px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  nav button:hover { border-color:var(--accent); color:var(--accent); }
   nav button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns: 1fr 300px; gap:24px; }
+
+  /* ---------- layout ---------- */
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns: 1fr 300px; gap:24px; align-items:start; }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
-  .story { display:grid; grid-template-columns: 1fr 120px; gap:14px; padding:16px; background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:12px; }
+  .bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:0 0 12px; min-height:22px; }
+  .bar b { color:var(--fg); }
+
+  .story { display:grid; grid-template-columns: 1fr 120px; gap:14px; padding:16px; background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:12px;
+    content-visibility:auto; contain-intrinsic-size:auto 150px; }
   .story.noimg { grid-template-columns: 1fr; }
   .story img { width:120px; height:90px; object-fit:cover; border-radius:10px; background:var(--line); }
   .story a.t { color:var(--fg); font-weight:650; font-size:17px; text-decoration:none; line-height:1.3; }
@@ -27,71 +61,372 @@
   .meta { font-size:12px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .badge { background:var(--chip); color:var(--accent); border-radius:99px; padding:1px 8px; font-weight:600; }
   .rank { color:var(--accent); font-weight:700; margin-right:6px; }
+  mark { background:rgba(194,65,12,.22); color:inherit; border-radius:3px; padding:0 2px; }
+  .head { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:20px 0 10px; font-weight:600; }
+
+  /* ---------- skeleton ---------- */
+  .sk { background:linear-gradient(90deg,var(--line) 25%,var(--card) 50%,var(--line) 75%); background-size:400% 100%;
+    animation:sh 1.2s ease infinite; border-radius:8px; }
+  @keyframes sh { from { background-position:100% 0 } to { background-position:0 0 } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation:none } }
+
+  /* ---------- aside / misc ---------- */
   aside h3 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 8px; }
   aside ol { margin:0 0 24px; padding-left:20px; }
   aside li { margin:4px 0; font-size:14px; }
   aside li span { color:var(--muted); font-size:12px; }
   aside a { color:var(--fg); }
+  .btn { font:inherit; font-size:13px; padding:7px 14px; border-radius:99px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
   footer { max-width:1100px; margin:0 auto; padding:24px 16px 48px; color:var(--muted); font-size:13px; }
   footer a { color:var(--accent); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 </style>
 </head>
 <body>
 <header>
   <h1>🌍 FreeNews API</h1>
-  <p class="sub">World top trending news, clustered across outlets. Free and open source. <span id="upd"></span> · JSON: <code id="ep"></code></p>
-  <nav id="cats"></nav>
+  <p class="sub">World top trending news, clustered across outlets. Free and open source.
+    <span id="upd"></span> <span class="pill" id="perf"></span><br>JSON: <code id="ep"></code></p>
+
+  <form class="search" id="sf" role="search" autocomplete="off">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.3-4.3"></path>
+    </svg>
+    <input id="q" type="search" placeholder="Search stories, topics, outlets…" aria-label="Search news"
+           enterkeyhint="search" spellcheck="false" autocapitalize="off">
+    <button class="clear" id="clr" type="button" hidden aria-label="Clear search">✕</button>
+    <kbd id="kbd">/</kbd>
+    <div class="suggest" id="sg" role="listbox" aria-label="Search suggestions"></div>
+  </form>
+
+  <nav id="cats" aria-label="Categories"></nav>
 </header>
+
 <main>
-  <section id="stories"><p class="sub">Loading…</p></section>
+  <section>
+    <div class="bar">
+      <span id="count"></span>
+      <button class="btn" id="more" type="button" hidden>Load more</button>
+    </div>
+    <div id="stories" aria-live="polite" aria-busy="true"></div>
+  </section>
   <aside>
-    <h3>Trending searches</h3><ol id="gt"></ol>
-    <h3>Most read on Wikipedia</h3><ol id="wk"></ol>
+    <h3>Trending searches</h3><ol id="gt"><li class="sub">Loading…</li></ol>
+    <h3>Most read on Wikipedia</h3><ol id="wk"><li class="sub">Loading…</li></ol>
   </aside>
 </main>
-<footer>Open source (MIT) · <a href="https://github.com/Ethos6/free-news-api">GitHub</a> · Headlines link to the original publishers.</footer>
+
+<footer>Open source (MIT) · <a href="https://github.com/Ethos6/free-news-api">GitHub</a> ·
+  Headlines link to the original publishers. <span class="sr" id="live" aria-live="polite"></span></footer>
+
 <script>
-const MODE = "__MODE__";  // "live" (server) or "static" (GitHub Pages)
+/* ============================== config ============================== */
+const MODE = "__MODE__";              // "live" (Vercel / Docker) or "static" (GitHub Pages)
 const CATS = ["top","world","business","technology","science","health","sports","entertainment"];
+const PAGE = 24;                      // stories on first paint; articles=0 keeps the payload ~8 KB gz
+const FRESH_S = 30;                   // under this age we do not hit the network at all
+const STALE_S = 60;                   // under this age we still fetch, but the list is already on screen
+const DEBOUNCE = 280;                 // ms before the live search fires
+const MAX_STORIES = 100;              // /v1/trending accepts up to limit=100
+
 const $ = s => document.querySelector(s);
+const now = () => Date.now();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safe = u => /^https?:\/\//i.test(u || "") ? u : "#";
+const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const ago = iso => { if (!iso) return ""; const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
-  return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m/60)}h ago` : `${Math.round(m/1440)}d ago`; };
-const url = (cat) => MODE === "static"
-  ? (cat === "top" ? "v1/trending.json" : `v1/trending/${cat}.json`)
-  : `v1/trending?limit=30${cat === "top" ? "" : "&category=" + cat}`;
-let current = "top";
-function tabs() {
-  $("#cats").innerHTML = CATS.map(c => `<button class="${c===current?'on':''}" data-c="${c}">${c[0].toUpperCase()+c.slice(1)}</button>`).join("");
-  $("#cats").querySelectorAll("button").forEach(b => b.onclick = () => { current = b.dataset.c; tabs(); load(); });
+  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m/60)}h ago` : `${Math.round(m/1440)}d ago`; };
+const idle = fn => "requestIdleCallback" in window ? requestIdleCallback(fn, {timeout: 2500}) : setTimeout(fn, 400);
+const kb = n => n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`;
+
+const ep = {
+  trending: (cat, limit = PAGE) => MODE === "static"
+    ? (cat === "top" ? "v1/trending.json" : `v1/trending/${cat}.json`)
+    : `v1/trending?limit=${limit}&articles=0${cat === "top" ? "" : "&category=" + cat}`,
+  trends: () => MODE === "static" ? "v1/trends.json" : "v1/trends?geo=us",
+  search: q => `v1/search?q=${encodeURIComponent(q)}&limit=24`,
+  pool:   () => "v1/headlines.json",          // static mode: this file is the search corpus
+};
+
+/* ================= stale-while-revalidate store (localStorage) =================
+   The list is painted from the local copy in ~0 ms, then refreshed in background. */
+const KEY = "fn.v2.";
+function readCache(u) {
+  try { const r = JSON.parse(localStorage.getItem(KEY + u) || "null"); return r && r.d ? r : null; }
+  catch (e) { return null; }
 }
-async function load() {
-  $("#ep").textContent = url(current);
+function writeCache(u, d) {
+  try { localStorage.setItem(KEY + u, JSON.stringify({ t: now(), d })); } catch (e) { /* quota: cache is optional */ }
+}
+function clearCache() {
+  try { Object.keys(localStorage).filter(k => k.startsWith(KEY) && k !== KEY + "recents").forEach(k => localStorage.removeItem(k)); } catch (e) {}
+}
+async function fetchJSON(u, { soft = false } = {}) {
+  const c = readCache(u), age = c ? now() - c.t : Infinity;
+  if (c && age < FRESH_S * 1000) return { data: c.d, src: "cache", ms: 0, age };
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 20000);
+  const t0 = performance.now();
   try {
-    const d = await (await fetch(url(current))).json();
-    $("#upd").textContent = d.updated_at ? `Updated ${ago(d.updated_at)}.` : "";
-    $("#stories").innerHTML = d.stories.map((s, i) => `
-      <article class="story ${s.image ? "" : "noimg"}">
-        <div>
-          <a class="t" href="${esc(safe(s.url))}" target="_blank" rel="noopener"><span class="rank">${i+1}</span>${esc(s.title)}</a>
-          ${s.description ? `<p>${esc(s.description.slice(0, 220))}</p>` : ""}
-          <div class="meta"><span class="badge">${s.sources_count} outlets</span><span>${esc(s.category)}</span>
-            <span>${ago(s.latest)}</span><span>${esc(s.sources.slice(0, 5).join(" · "))}</span></div>
-        </div>
-        ${s.image ? `<img src="${esc(safe(s.image))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
-      </article>`).join("") || '<p class="sub">No stories yet — the first refresh takes about a minute.</p>';
-  } catch (e) { $("#stories").innerHTML = `<p class="sub">Could not load: ${esc(e.message)}</p>`; }
+    const r = await fetch(u, { signal: ctrl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    writeCache(u, d);
+    return { data: d, src: "network", ms: Math.round(performance.now() - t0) };
+  } catch (e) {
+    if (c) return { data: c.d, src: "offline", ms: 0, age, err: e };
+    if (soft) return { data: null, src: "error", ms: 0, err: e };
+    throw e;
+  } finally { clearTimeout(timer); }
 }
+
+/* ================================= state ================================= */
+const stories = new Map();       // category -> story[]  (this is also the instant-search corpus)
+let current = "top", shown = PAGE, loading = false, query = "", liveCtrl = null, debounce = null;
+
+function setPerf(text, good) { const p = $("#perf"); p.textContent = text; p.classList.toggle("hit", !!good); }
+function skeleton(n = 6) {
+  return Array.from({ length: n }, () => `<div class="story noimg"><div>
+    <div class="sk" style="height:19px;width:${62 + Math.random() * 34 | 0}%"></div>
+    <div class="sk" style="height:13px;width:${48 + Math.random() * 40 | 0}%;margin-top:10px"></div>
+    <div class="sk" style="height:11px;width:34%;margin-top:14px"></div></div></div>`).join("");
+}
+function highlight(text, terms) {
+  let out = esc(text);
+  for (const t of terms) if (t) out = out.replace(new RegExp("(" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"), "<mark>$1</mark>");
+  return out;
+}
+function card(s, rank = 0, terms = []) {
+  const t = terms.length ? highlight(s.title, terms) : esc(s.title);
+  const d = s.description ? (terms.length ? highlight(s.description.slice(0, 200), terms) : esc(s.description.slice(0, 200))) : "";
+  return `<article class="story ${s.image ? "" : "noimg"}">
+    <div>
+      <a class="t" href="${esc(safe(s.url))}" target="_blank" rel="noopener">${rank ? `<span class="rank">${rank}</span>` : ""}${t}</a>
+      ${d ? `<p>${d}</p>` : ""}
+      <div class="meta"><span class="badge">${s.sources_count ?? 1} outlet${s.sources_count === 1 ? "" : "s"}</span>
+        <span>${esc(s.category || "")}</span><span>${ago(s.latest || s.published_at)}</span>
+        <span>${esc((s.sources || []).slice(0, 5).join(" · "))}</span></div>
+    </div>
+    ${s.image ? `<img src="${esc(safe(s.image))}" alt="" loading="lazy" decoding="async" width="120" height="90" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
+  </article>`;
+}
+
+/* =============================== rendering =============================== */
+function listFor() { return (stories.get(current) || []).slice(0, shown); }
+function paintList() {
+  if (query) return;
+  const list = listFor();
+  $("#stories").innerHTML = list.map((s, i) => card(s, i + 1)).join("") ||
+    '<p class="sub">No stories yet — the first feed pass takes a few seconds.</p>';
+  $("#count").innerHTML = `<b>${list.length}</b> trending stories`;
+  $("#more").hidden = !(MODE === "live" && list.length >= PAGE && shown < MAX_STORIES);
+  $("#ep").textContent = ep.trending(current);
+}
+function setUpdated(d) { if (d && d.updated_at) $("#upd").textContent = `Updated ${ago(d.updated_at)}.`; }
+
+/* ================================ loading ================================ */
+async function load(cat = current) {
+  const u = ep.trending(cat, Math.max(shown, PAGE));
+
+  // 1. instant paint from the local copy, before any network round-trip
+  const c = readCache(u);
+  if (c && c.d && c.d.stories) {
+    stories.set(cat, c.d.stories);
+    setUpdated(c.d);
+    paintList();
+    setPerf(`⚡ ${Math.round((now() - c.t) / 1000)}s old`, true);
+  } else if (!stories.has(cat)) {
+    $("#stories").innerHTML = skeleton(6);
+    $("#count").textContent = "Loading…";
+  }
+  if (loading || (c && now() - c.t < FRESH_S * 1000)) return;
+
+  // 2. revalidate in the background
+  loading = true;
+  $("#stories").setAttribute("aria-busy", "true");
+  try {
+    const r = await fetchJSON(u);
+    if (!r.data || !r.data.stories) throw new Error("empty response");
+    stories.set(cat, r.data.stories);
+    setUpdated(r.data);
+    if (cat === current) paintList();
+    setPerf(r.src === "cache" ? `⚡ ${Math.round(r.age / 1000)}s old` : r.src === "offline" ? "⚠ offline copy" : `🌐 ${r.ms} ms`, r.src !== "network");
+  } catch (e) {
+    if (!stories.has(cat)) {
+      $("#stories").innerHTML = `<p class="sub">Could not load: ${esc(e.message)} — a cold server needs ~10 s for its first pass, retry in a moment.</p>`;
+      $("#count").textContent = "";
+      setPerf("error");
+    }
+  } finally {
+    loading = false;
+    $("#stories").setAttribute("aria-busy", "false");
+  }
+}
+
+/* ================================ search ================================
+   Two layers: (a) instant filtering of everything already in memory,
+               (b) debounced live search on the server, cancelled as you type. */
+const termsOf = q => norm(q).split(/\s+/).filter(Boolean);
+
+function localSearch(q) {
+  const terms = termsOf(q), out = [];
+  for (const arr of stories.values()) {
+    for (const s of arr) {
+      const hay = norm([s.title, s.description, (s.sources || []).join(" "), s.category, (s.keywords || []).join(" ")].join(" "));
+      if (terms.every(t => hay.includes(t))) out.push(s);
+    }
+  }
+  return out.sort((a, b) => (b.latest || b.published_at || "").localeCompare(a.latest || a.published_at || ""));
+}
+
+function paintLocal(q) {
+  query = q.trim();
+  if (!query) { paintList(); return; }
+  const t0 = performance.now();
+  const terms = termsOf(q), hits = localSearch(query);
+  const ms = (performance.now() - t0).toFixed(1);
+  $("#stories").innerHTML = hits.length
+    ? hits.slice(0, 60).map(s => card(s, 0, terms)).join("")
+    : `<p class="sub">Nothing in the loaded feed${MODE === "live" ? " — searching the live web below…" : " yet."}</p>`;
+  $("#count").innerHTML = `<b>${hits.length}</b> match${hits.length === 1 ? "" : "es"} in ${ms} ms`;
+  $("#more").hidden = true;
+}
+
+async function paintLive(q) {
+  const terms = termsOf(q);
+  let box = $("#livebox");
+  if (MODE !== "live" || q.trim().length < 2) { if (box) box.remove(); return; }
+  if (liveCtrl) liveCtrl.abort();
+  liveCtrl = new AbortController();
+  const ctrl = liveCtrl;
+  if (!box) { box = document.createElement("div"); box.id = "livebox"; $("#stories").after(box); }
+  box.innerHTML = `<p class="head">Live web search…</p>` + skeleton(3);
+  const t0 = performance.now();
+  try {
+    const r = await fetch(ep.search(q), { signal: ctrl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    const ms = Math.round(performance.now() - t0);
+    const seen = new Set(localSearch(q).map(s => norm(s.title)));
+    const arts = (d.articles || []).filter(a => !seen.has(norm(a.title)));
+    const head = `<p class="head">Latest from the web · <b>${arts.length}</b> · ${ms} ms</p>`;
+    const rows = arts.length
+      ? arts.map(a => card({ ...a, sources_count: (a.related_count || 0) + 1, latest: a.published_at,
+                             sources: [a.source ? a.source.name : "web"] }, 0, terms)).join("")
+      : `<p class="sub">No fresh article for “${esc(q)}”.</p>`;
+    box.innerHTML = head + rows;
+    $("#live").textContent = `${d.count || 0} live results in ${ms} ms`;
+  } catch (e) {
+    if (e.name !== "AbortError" && box) box.innerHTML = "";
+  }
+}
+
+function search(q) {
+  clearTimeout(debounce);
+  $("#clr").hidden = !q;
+  $("#kbd").style.display = q ? "none" : "";
+  paintLocal(q);                                   // instant, zero network
+  if (q.trim().length >= 2) { suggest(q); debounce = setTimeout(() => paintLive(q), DEBOUNCE); }
+  else { if (liveCtrl) liveCtrl.abort(); const b = $("#livebox"); if (b) b.remove(); }
+}
+
+/* ------------ suggestions: local matches + recent queries ------------ */
+function suggest(q) {
+  const sg = $("#sg");
+  if (!q.trim()) {
+    const rec = recent();
+    if (!rec.length) { sg.classList.remove("on"); return; }
+    sg.innerHTML = "<h4>Recent searches</h4>" + rec.map(r => `<button type="button" data-q="${esc(r)}">${esc(r)}</button>`).join("") +
+      '<button type="button" data-clear="1">Clear history & cached feeds</button>';
+    bindSuggest(); sg.classList.add("on"); return;
+  }
+  const hits = localSearch(q).slice(0, 6);
+  if (!hits.length) { sg.classList.remove("on"); return; }
+  const terms = termsOf(q);
+  sg.innerHTML = "<h4>In the trending feed</h4>" + hits.map(s => `<button type="button" data-q="${esc(s.title)}">${highlight(s.title, terms)}</button>`).join("");
+  bindSuggest(); sg.classList.add("on");
+}
+function bindSuggest() {
+  $("#sg").querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.clear) { clearCache(); try { localStorage.removeItem(KEY + "recents"); } catch (e) {}
+      stories.clear(); $("#sg").classList.remove("on"); load(); return; }
+    $("#q").value = b.dataset.q; remember(b.dataset.q); search(b.dataset.q);
+    $("#sg").classList.remove("on"); $("#q").focus();
+  });
+}
+const recent = () => { try { return JSON.parse(localStorage.getItem(KEY + "recents") || "[]"); } catch (e) { return []; } };
+function remember(q) {
+  q = q.trim(); if (!q) return;
+  try { localStorage.setItem(KEY + "recents", JSON.stringify([q, ...recent().filter(x => x !== q)].slice(0, 6))); } catch (e) {}
+}
+
+/* ================================= aside ================================= */
 async function trends() {
-  try {
-    const d = await (await fetch(MODE === "static" ? "v1/trends.json" : "v1/trends")).json();
-    const g = Object.values(d.google_trends || {})[0] || [];
-    $("#gt").innerHTML = g.slice(0, 12).map(t => `<li><a href="${esc(safe(t.url))}" target="_blank" rel="noopener">${esc(t.title)}</a> <span>${esc(t.traffic || "")}</span></li>`).join("") || "<li>—</li>";
-    $("#wk").innerHTML = (d.wikipedia_most_read || []).slice(0, 10).map(t => `<li><a href="${esc(safe(t.url))}" target="_blank" rel="noopener">${esc(t.title)}</a> <span>${esc(t.traffic || "")}</span></li>`).join("") || "<li>—</li>";
-  } catch (e) {}
+  const r = await fetchJSON(ep.trends(), { soft: true });
+  const d = r.data; if (!d) return;
+  const line = t => `<li><a href="${esc(safe(t.url))}" target="_blank" rel="noopener">${esc(t.title)}</a> <span>${esc(t.traffic || "")}</span></li>`;
+  const g = Object.values(d.google_trends || {})[0] || [];
+  $("#gt").innerHTML = g.slice(0, 12).map(line).join("") || "<li>—</li>";
+  $("#wk").innerHTML = (d.wikipedia_most_read || []).slice(0, 10).map(line).join("") || "<li>—</li>";
 }
-tabs(); load(); trends();
+
+/* --------- warm the other categories so a tab click is instant --------- */
+function prefetch() {
+  if (MODE === "static") fetchJSON(ep.pool(), { soft: true }).then(r => {
+    if (r.data && r.data.articles) stories.set("__pool__", r.data.articles);
+  });
+  const rest = CATS.filter(c => c !== current);
+  let i = 0;
+  const step = () => {
+    if (i >= rest.length) return;
+    const cat = rest[i++];
+    fetchJSON(ep.trending(cat), { soft: true }).then(r => {
+      if (r.data && r.data.stories) stories.set(cat, r.data.stories);
+      setTimeout(step, 150);
+    });
+  };
+  idle(step);
+}
+
+/* ================================= boot ================================= */
+function tabs() {
+  const box = $("#cats");
+  box.innerHTML = CATS.map(c => `<button type="button" data-c="${c}">${c[0].toUpperCase() + c.slice(1)}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.c === current) return;              // already on screen: no work, no request
+    current = b.dataset.c; shown = PAGE; markTab();
+    if (query) { $("#q").value = ""; search(""); } else { paintList(); load(); }
+  });
+  markTab();
+}
+function markTab() { $("#cats").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.c === current)); }
+
+$("#sf").addEventListener("submit", e => {
+  e.preventDefault();
+  const q = $("#q").value;
+  remember(q); search(q); paintLive(q);
+  $("#sg").classList.remove("on");
+});
+$("#q").addEventListener("input", e => search(e.target.value));
+$("#q").addEventListener("focus", () => { if (!$("#q").value) suggest(""); });
+$("#clr").addEventListener("click", () => { $("#q").value = ""; search(""); $("#q").focus(); });
+$("#more").addEventListener("click", () => { shown = Math.min(shown + 24, MAX_STORIES); load(); });
+document.addEventListener("click", e => { if (!e.target.closest(".search")) $("#sg").classList.remove("on"); });
+document.addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+  if (e.key === "/" && !typing) { e.preventDefault(); $("#q").focus(); }
+  else if (e.key === "Escape") {
+    if ($("#sg").classList.contains("on")) $("#sg").classList.remove("on");
+    else if ($("#q").value) { $("#q").value = ""; search(""); } else $("#q").blur();
+  }
+});
+// silently keep the visible list fresh while the tab is open
+/* ================================= boot ================================= */
+tabs();           // category buttons
+load();           // paint from cache, then revalidate
+idle(trends);     // sidebar is secondary: never blocks the headlines
+idle(prefetch);   // warm the other categories + the live search endpoint
+setInterval(() => { if (!document.hidden && !query) load(); }, 4 * 60 * 1000);
 </script>
 </body>
 </html>

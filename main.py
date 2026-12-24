@@ -16,9 +16,8 @@ Local check:  ``vercel dev``  or  ``uvicorn main:app``
 """
 
 import asyncio
-from contextlib import asynccontextmanager
-
 import os
+from contextlib import asynccontextmanager
 
 # Only /tmp is writable inside a Vercel Function.
 os.environ.setdefault("FREENEWS_SNAPSHOT", "/tmp/freenews-snapshot.json")
@@ -50,3 +49,38 @@ async def _vercel_lifespan(fastapi_app):
 
 
 app.router.lifespan_context = _vercel_lifespan
+
+
+# --------------------------------------------------------------------------- edge cache
+# A news index only changes every FREENEWS_REFRESH_MINUTES, so the same JSON is served to
+# every visitor thousands of times. Vercel's CDN stores a function response when it carries
+# s-maxage, which turns a ~150 ms function call (or a 7 s cold start) into a ~20 ms HIT
+# anywhere in the world. stale-while-revalidate keeps serving the previous copy while the
+# function regenerates it, so nobody ever waits for a refresh.
+_SHORT = "public, max-age=0, s-maxage=45, stale-while-revalidate=300"
+_LONG = "public, max-age=0, s-maxage=120, stale-while-revalidate=600"
+
+
+def edge_cache_policy(path: str) -> str | None:
+    if path == "/" or path.startswith("/v1/feed"):
+        return _LONG  # the page shell and the RSS feed: nobody mind 2 minutes
+    if path.startswith(("/v1/", "/v2/", "/health")):
+        return _SHORT
+    return None  # /docs, /openapi.json, unknown paths: keep them dynamic
+
+
+@app.middleware("http")
+async def edge_cache(request, call_next):
+    response = await call_next(request)
+    if request.method not in ("GET", "HEAD") or response.status_code != 200:
+        return response
+    if response.headers.get("set-cookie"):
+        return response
+    # With API keys configured the answer is per caller: do not put it in a shared cache.
+    policy = None if hub.settings.api_keys else edge_cache_policy(request.url.path)
+    if policy:
+        response.headers["Cache-Control"] = policy
+    elif hub.settings.api_keys:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
