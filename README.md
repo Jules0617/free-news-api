@@ -116,6 +116,36 @@ freenews check                       # health table for every feed
 freenews build --out site            # build the static API yourself
 ```
 
+## ☁️ Option 3: Deploy on Vercel (serverless, no Docker)
+
+`main.py` is a Vercel entrypoint and `vercel.json` configures the function. Vercel's Python
+runtime loads the `app` object from `main.py` and routes every request to the same FastAPI app
+you run with `uvicorn freenews.api:app` — no adapter code, no container.
+
+[![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Jules0617/free-news-api)
+
+or from the CLI:
+
+```bash
+git clone https://github.com/Jules0617/free-news-api && cd free-news-api
+vercel link && vercel --prod
+```
+
+Because a Vercel Function is a short-lived instance rather than a permanent server, the
+in-memory index is rebuilt on every cold start:
+
+| Variable | Recommended value | Why |
+|---|---|---|
+| `FREENEWS_SNAPSHOT` | `/tmp/freenews-snapshot.json` | `/tmp` is the only writable directory; a warm instance keeps its index between requests |
+| `FREENEWS_REFRESH_MINUTES` | `10`–`15` | how often a warm instance re-polls the feeds |
+| `FREENEWS_COUNTRIES` | `us,gb,in,ca,au` | fewer editions = faster cold starts |
+| `FREENEWS_API_KEYS` | anything | the hosted URL is public, so set a key if you do not want strangers using it |
+| `FREENEWS_RATE_LIMIT` | `60` | requests per minute per key |
+
+The first request to a cold instance waits for the initial feed pass (a few seconds, `maxDuration`
+is set to 60s), later requests answer in milliseconds while the instance stays warm. For a
+24/7 instance with no cold starts, use the Docker deploy on Render (`render.yaml`) instead.
+
 ## 📡 Endpoints
 
 | Endpoint | Description |
